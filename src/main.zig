@@ -71,7 +71,7 @@ fn base64_encode(allocator: std.mem.Allocator, input: []u8, output: *std.ArrayLi
         try output.appendSlice(allocator, &[_]u8{ alphabet[second], padding, padding });
     } else if (extra_bytes == 2) {
         const second = ((input[i] & 0b11) << 4) | (input[i + 1] >> 4);
-        const third = input[i + 1] << 2;
+        const third = (input[i + 1] & 0b1111) << 2;
         try output.appendSlice(allocator, &[_]u8{ alphabet[second], alphabet[third], padding });
     }
 }
