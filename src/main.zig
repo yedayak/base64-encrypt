@@ -1,5 +1,7 @@
 const std = @import("std");
+const c = @import("c");
 const Io = std.Io;
+const errno = std.c.errno;
 
 pub fn main(init: std.process.Init) !void {
     // This is appropriate for anything that lives as long as the process.
@@ -14,14 +16,46 @@ pub fn main(init: std.process.Init) !void {
     var stdout_file_writer: Io.File.Writer = .init(.stdout(), io, &stdout_buffer);
     const stdout_writer = &stdout_file_writer.interface;
 
+    var input: std.ArrayList(u8) = .empty;
+
     var output: std.ArrayList(u8) = try .initCapacity(arena, std.math.divCeil(usize, 6 * 4, 3) catch {
         unreachable;
     });
 
-    _ = try stdout_writer.write(try encrypt(arena, @constCast("google\n"), &output));
-    _ = try stdout_writer.write("\n");
+    var char = try getchar();
+    while (char != '\n') {
+        try input.append(arena, char);
+        output.clearRetainingCapacity();
+        try encrypt(arena, input.items, &output);
+        // Clear line
+        try stdout_writer.writeAll(@constCast("\x1b[1G"));
+        _ = try stdout_writer.writeAll(output.items);
+        try stdout_writer.flush();
+        char = try getchar();
+    }
 
     try stdout_writer.flush(); // Don't forget to flush!
+}
+
+fn getchar() !u8 {
+    if (std.c.isatty(std.c.STDIN_FILENO) != 1) {
+        return error.TTYRequired;
+    }
+    var oldattr: c.termios = undefined;
+    var newattr: c.termios = undefined;
+
+    if (errno(c.tcgetattr(std.c.STDIN_FILENO, &oldattr)) != .SUCCESS) return error.FailedTcGetattr;
+    newattr = oldattr;
+    newattr.c_lflag &= @bitCast(~c.ICANON);
+    newattr.c_lflag &= @bitCast(~c.ECHO);
+    newattr.c_cc[c.VMIN] = 1;
+    newattr.c_cc[c.VTIME] = 0;
+    var rc = c.tcsetattr(std.c.STDIN_FILENO, c.TCSANOW, &newattr);
+    if (errno(rc) != .SUCCESS) return error.FailedTcSetattr;
+    const char: u8 = @intCast(c.getchar());
+    rc = c.tcsetattr(std.c.STDIN_FILENO, c.TCSANOW, &oldattr);
+    if (errno(rc) != .SUCCESS) return error.FailedTcSetattr;
+    return char;
 }
 
 /// Super secure
