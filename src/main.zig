@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 const std = @import("std");
 const c = @import("c");
 const Io = std.Io;
@@ -23,7 +25,8 @@ pub fn main(init: std.process.Init) !void {
 
     var char = try getchar();
     while (char != '\n') {
-        // This deletion is very much broken with unicode (non-ascii) characters, don't even ask about RTL
+        // This deletion is very much broken with unicode (non-ascii) characters
+        // since we can delete in the middle of characters. RTL is a whole other thing as well.
         try stdout_writer.print("\x1b[{d}D\x1b[0K", .{clearText.items.len + 1});
         try clearText.append(arena, char);
         if (permanentOutputSize + clearText.items.len + 2 >= windowSize.col) {
@@ -138,13 +141,13 @@ fn base64_encode(allocator: std.mem.Allocator, input: []u8, output: *std.ArrayLi
     }
 }
 
-test "simple test" {
+test "base64 encoding" {
     const gpa = std.testing.allocator;
     var output: std.ArrayList(u8) = .empty;
-    try encrypt(gpa, @constCast("googlegooglegooglegoogle\n"), &output);
+    try base64_encode(gpa, @constCast("googlegooglegooglegoogle\n"), &output);
     try std.testing.expectEqualSlices(u8, output.items, "Z29vZ2xlZ29vZ2xlZ29vZ2xlZ29vZ2xlCg==");
     output.clearAndFree(gpa);
-    try encrypt(gpa, @constCast("google\n"), &output);
+    try base64_encode(gpa, @constCast("google\n"), &output);
     try std.testing.expectEqualSlices(u8, output.items, "Z29vZ2xlCg==");
     output.clearAndFree(gpa);
 }
