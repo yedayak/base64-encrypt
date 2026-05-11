@@ -16,20 +16,24 @@ pub fn main(init: std.process.Init) !void {
     var stdout_file_writer: Io.File.Writer = .init(.stdout(), io, &stdout_buffer);
     const stdout_writer = &stdout_file_writer.interface;
 
-    var input: std.ArrayList(u8) = .empty;
+    var clearText: std.ArrayList(u8) = .empty;
 
-    var output: std.ArrayList(u8) = try .initCapacity(arena, std.math.divCeil(usize, 6 * 4, 3) catch {
-        unreachable;
-    });
+    var encrypted: std.ArrayList(u8) = .empty;
+    var userOutput: std.ArrayList(u8) = .empty;
 
     var char = try getchar();
     while (char != '\n') {
-        try input.append(arena, char);
-        output.clearRetainingCapacity();
-        try encrypt(arena, input.items, &output);
-        // Clear line
-        try stdout_writer.writeAll(@constCast("\x1b[1G"));
-        _ = try stdout_writer.writeAll(output.items);
+        try clearText.append(arena, char);
+        if (clearText.items.len > 3) {
+            const partToEncrypt = clearText.items[0..3];
+            encrypted.clearRetainingCapacity();
+            try encrypt(arena, partToEncrypt, &encrypted);
+            try userOutput.appendSlice(arena, encrypted.items);
+            clearText.orderedRemoveMany(&[_]usize{0, 1, 2});
+        }
+        // Clear line (Note this doesn't work once the line starts auto wrapping (the top lines aren't cleared))
+        try stdout_writer.writeAll("\x1b[1G");
+        _ = try stdout_writer.writeAll(userOutput.items);
         try stdout_writer.flush();
         char = try getchar();
     }
