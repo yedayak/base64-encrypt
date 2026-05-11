@@ -11,6 +11,7 @@ pub fn main(init: std.process.Init) !void {
     _ = try init.minimal.args.toSlice(arena);
 
     const io = init.io;
+    const windowSize = try getWindowSize(io);
 
     var stdout_buffer: [1024]u8 = undefined;
     var stdout_file_writer: Io.File.Writer = .init(.stdout(), io, &stdout_buffer);
@@ -19,16 +20,23 @@ pub fn main(init: std.process.Init) !void {
     var clearText: std.ArrayList(u8) = .empty;
 
     var encrypted: std.ArrayList(u8) = .empty;
+    var permanentOutputSize: usize = 0;
 
     var char = try getchar();
     while (char != '\n') {
-        // This deletion is very much broken with unicode characters, don't even ask about RTL
+        // This deletion is very much broken with unicode (non-ascii) characters, don't even ask about RTL
         try stdout_writer.print("\x1b[{d}D", .{clearText.items.len + 1});
+        try stdout_writer.writeAll("\x1b[0K");
         try clearText.append(arena, char);
+        if (permanentOutputSize + clearText.items.len + 2 >= windowSize.col) {
+            try stdout_writer.writeAll("\n");
+            permanentOutputSize = 0;
+        }
         if (clearText.items.len > 10) {
             const partToEncrypt = clearText.items[0..3];
             encrypted.clearRetainingCapacity();
             try encrypt(arena, partToEncrypt, &encrypted);
+            permanentOutputSize += encrypted.items.len;
             try stdout_writer.writeAll(encrypted.items);
             clearText.orderedRemoveMany(&[_]usize{ 0, 1, 2 });
         }
@@ -44,6 +52,22 @@ pub fn main(init: std.process.Init) !void {
     try stdout_writer.writeAll("\n");
 
     try stdout_writer.flush(); // Don't forget to flush!
+}
+
+
+fn getWindowSize(io: Io) !std.posix.winsize {
+    var winsize: std.posix.winsize = undefined;
+    // Runs ioctl
+    const err = (try io.operate(.{ .device_io_control = .{
+                .file = .stdout(),
+                .code = std.posix.T.IOCGWINSZ,
+                .arg = &winsize,
+            } })).device_io_control;
+    if (errno(err) != .SUCCESS) {
+        return error.FailedWindowSize;
+    }
+
+    return winsize;
 }
 
 /// Get single byte character without echoing or waiting for a new line
