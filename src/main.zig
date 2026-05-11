@@ -19,28 +19,34 @@ pub fn main(init: std.process.Init) !void {
     var clearText: std.ArrayList(u8) = .empty;
 
     var encrypted: std.ArrayList(u8) = .empty;
-    var userOutput: std.ArrayList(u8) = .empty;
 
     var char = try getchar();
     while (char != '\n') {
+        // This deletion is very much broken with unicode characters, don't even ask about RTL
+        try stdout_writer.print("\x1b[{d}D", .{clearText.items.len + 1});
         try clearText.append(arena, char);
-        if (clearText.items.len > 3) {
+        if (clearText.items.len > 10) {
             const partToEncrypt = clearText.items[0..3];
             encrypted.clearRetainingCapacity();
             try encrypt(arena, partToEncrypt, &encrypted);
-            try userOutput.appendSlice(arena, encrypted.items);
-            clearText.orderedRemoveMany(&[_]usize{0, 1, 2});
+            try stdout_writer.writeAll(encrypted.items);
+            clearText.orderedRemoveMany(&[_]usize{ 0, 1, 2 });
         }
-        // Clear line (Note this doesn't work once the line starts auto wrapping (the top lines aren't cleared))
-        try stdout_writer.writeAll("\x1b[1G");
-        _ = try stdout_writer.writeAll(userOutput.items);
+        try stdout_writer.writeAll(" ");
+        try stdout_writer.writeAll(clearText.items);
         try stdout_writer.flush();
         char = try getchar();
     }
+    try stdout_writer.print("\x1b[{d}D", .{clearText.items.len + 1});
+    encrypted.clearRetainingCapacity();
+    try encrypt(arena, clearText.items, &encrypted);
+    try stdout_writer.writeAll(encrypted.items);
+    try stdout_writer.writeAll("\n");
 
     try stdout_writer.flush(); // Don't forget to flush!
 }
 
+/// Get single byte character without echoing or waiting for a new line
 fn getchar() !u8 {
     if (std.c.isatty(std.c.STDIN_FILENO) != 1) {
         return error.TTYRequired;
