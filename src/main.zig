@@ -7,7 +7,6 @@ pub fn main(init: std.process.Init) !void {
     // This is appropriate for anything that lives as long as the process.
     const arena: std.mem.Allocator = init.arena.allocator();
 
-    // Accessing command line arguments:
     _ = try init.minimal.args.toSlice(arena);
 
     const io = init.io;
@@ -25,8 +24,7 @@ pub fn main(init: std.process.Init) !void {
     var char = try getchar();
     while (char != '\n') {
         // This deletion is very much broken with unicode (non-ascii) characters, don't even ask about RTL
-        try stdout_writer.print("\x1b[{d}D", .{clearText.items.len + 1});
-        try stdout_writer.writeAll("\x1b[0K");
+        try stdout_writer.print("\x1b[{d}D\x1b[0K", .{clearText.items.len + 1});
         try clearText.append(arena, char);
         if (permanentOutputSize + clearText.items.len + 2 >= windowSize.col) {
             try stdout_writer.writeAll("\n");
@@ -45,7 +43,7 @@ pub fn main(init: std.process.Init) !void {
         try stdout_writer.flush();
         char = try getchar();
     }
-    try stdout_writer.print("\x1b[{d}D", .{clearText.items.len + 1});
+    try stdout_writer.print("\x1b[{d}D\x1b[0K", .{clearText.items.len + 1});
     encrypted.clearRetainingCapacity();
     try encrypt(arena, clearText.items, &encrypted);
     try stdout_writer.writeAll(encrypted.items);
@@ -116,18 +114,14 @@ fn base64_encode(allocator: std.mem.Allocator, input: []u8, output: *std.ArrayLi
     const padding = '=';
 
     const byte_groups = input.len / 3;
-    //std.debug.print("byte_groups: {d}\n", .{byte_groups});
     const extra_bytes = input.len % 3;
-    //std.debug.print("extra_bytes: {d}\n", .{extra_bytes});
     var i: usize = 0;
     while (i < byte_groups * 3) {
         const inputBytes = [_]u8{ input[i], input[i + 1], input[i + 2] };
-        //std.debug.print("byte 1: {d} byte 2: {d}, byte 3: {d}\n", .{ inputBytes[0], inputBytes[1], inputBytes[2] });
         const first = inputBytes[0] >> 2;
         const second = ((inputBytes[0] & 0b11) << 4) | (inputBytes[1] >> 4);
         const third = ((inputBytes[1] & 0b1111) << 2) | (inputBytes[2] >> 6);
         const fourth = inputBytes[2] & 0b111111;
-        //std.debug.print("cutup: {d} {d} {d} {d}\n", .{ first, second, third, fourth });
         try output.appendSlice(allocator, &[_]u8{ alphabet[first], alphabet[second], alphabet[third], alphabet[fourth] });
         i += 3;
     }
